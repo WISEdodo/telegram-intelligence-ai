@@ -1,0 +1,101 @@
+version: "3.9"
+
+services:
+
+  # ── PostgreSQL — primary datastore ─────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: tg_intel_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-telegram_intel}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis — job queue & caching ────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: tg_intel_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Qdrant — vector store ──────────────────────────────────────────────────
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: tg_intel_qdrant
+    ports:
+      - "6333:6333"   # REST API
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:6333/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── FastAPI backend ────────────────────────────────────────────────────────
+  # Uncomment after Phase 4 (Day 18+)
+  # api:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   container_name: tg_intel_api
+  #   env_file: .env
+  #   ports:
+  #     - "8000:8000"
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     qdrant:
+  #       condition: service_healthy
+  #   command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # ── Celery worker ─────────────────────────────────────────────────────────
+  # Uncomment after Phase 4 (Day 21+)
+  # worker:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   container_name: tg_intel_worker
+  #   env_file: .env
+  #   depends_on:
+  #     - redis
+  #     - postgres
+  #   command: celery -A src.jobs.celery_app worker --loglevel=info
+
+  # ── Streamlit dashboard ────────────────────────────────────────────────────
+  # Uncomment after Phase 5 (Day 24+)
+  # dashboard:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   container_name: tg_intel_dashboard
+  #   env_file: .env
+  #   ports:
+  #     - "8501:8501"
+  #   depends_on:
+  #     - api
+  #   command: streamlit run dashboard/app.py --server.address 0.0.0.0
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
