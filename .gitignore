@@ -1,0 +1,76 @@
+# =============================================================================
+# Telegram Intelligence AI — .gitignore
+# =============================================================================
+
+# ── Secrets & credentials ─────────────────────────────────────────────────────
+.env
+*.session              # Telegram session files (login tokens — NEVER commit)
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+*.whl
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+.env/
+
+# ── uv ────────────────────────────────────────────────────────────────────────
+# uv.lock should be committed (it pins exact versions for reproducibility)
+# .python-version can be committed too
+
+# ── Data files (can be large / sensitive) ────────────────────────────────────
+data/raw/
+data/processed/
+data/labeled/
+data/evaluation/
+
+# ── Model weights ─────────────────────────────────────────────────────────────
+adapters/
+*.bin
+*.safetensors
+*.pt
+*.pth
+
+# ── Jupyter ───────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+
+# ── Testing & coverage ────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# ── Linting ───────────────────────────────────────────────────────────────────
+.ruff_cache/
+
+# ── OS files ──────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# ── Docker volumes (local dev) ────────────────────────────────────────────────
+postgres_data/
+redis_data/
+qdrant_data/
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
