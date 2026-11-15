@@ -2,7 +2,12 @@ README.md
 pyproject.toml
 src/__init__.py
 src/api/__init__.py
+src/data/__init__.py
 src/db/__init__.py
+src/db/migrations.py
+src/db/models.py
+src/db/repository.py
+src/db/session.py
 src/delivery/__init__.py
 src/ingestion/__init__.py
 src/ingestion/sync.py
