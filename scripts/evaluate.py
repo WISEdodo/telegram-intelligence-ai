@@ -52,7 +52,11 @@ print(f"Loaded {len(test_samples)} test samples from {TEST_DATA_PATH}\n")
 def predict(text: str) -> str:
     prompt = (
         f"<|im_start|>user\n"
-        f"Summarize this Telegram message and rate its importance (1-5):\n{text}<|im_end|>\n"
+        f"Analyze this Telegram message. Rate its importance (1-5) and write a factual summary:\n"
+        f"- Preserve key factual details: names, dates, numbers, locations, roles, and episode info.\n"
+        f"- Preserve uncertainty (reportedly, allegedly, in talks, expected, confirmed); never state unconfirmed claims as fact.\n"
+        f"- Do not omit key details merely for brevity.\n\n"
+        f"Message:\n{text}<|im_end|>\n"
         f"<|im_start|>assistant\n"
     )
     inputs = tokenizer(prompt, return_tensors="pt").to("cuda")
@@ -84,18 +88,13 @@ for idx, sample in enumerate(test_samples):
     
     output = predict(orig_text)
     
-    # Simple extraction for Summary and Importance
-    pred_summary = output
-    pred_importance = ref_importance  # fallback
-    
-    # Try parsing "Summary: ..." and "Importance: ..."
-    sum_match = re.search(r"Summary:\s*(.*?)(?:\nImportance:|$)", output, re.DOTALL)
-    if sum_match:
-        pred_summary = sum_match.group(1).strip()
-        
-    imp_match = re.search(r"Importance:\s*(\d)", output)
-    if imp_match:
-        pred_importance = int(imp_match.group(1))
+    # Parse Importance first
+    imp_match = re.search(r"(?:Importance:\s*|Rating:\s*)([1-5])", output, re.IGNORECASE)
+    pred_importance = int(imp_match.group(1)) if imp_match else 2
+
+    # Parse Summary
+    sum_match = re.search(r"Summary:\s*(.*)", output, re.DOTALL)
+    pred_summary = sum_match.group(1).strip() if sum_match else output
 
     # Calculate metrics
     scores = scorer.score(ref_summary, pred_summary)

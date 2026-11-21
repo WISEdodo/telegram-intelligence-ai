@@ -9,9 +9,14 @@ def format_prompts(batch):
     for text, summary, importance in zip(batch["text"], batch["summary"], batch["importance"]):
         prompt = (
             f"<|im_start|>user\n"
-            f"Summarize this Telegram message and rate its importance (1-5):\n{text}<|im_end|>\n"
+            f"Analyze this Telegram message. Rate its importance (1-5) and write a factual summary:\n"
+            f"- Preserve key factual details: names, dates, numbers, locations, roles, and episode info.\n"
+            f"- Preserve uncertainty (reportedly, allegedly, in talks, expected, confirmed); never state unconfirmed claims as fact.\n"
+            f"- Do not omit key details merely for brevity.\n\n"
+            f"Message:\n{text}<|im_end|>\n"
             f"<|im_start|>assistant\n"
-            f"Summary: {summary}\nImportance: {importance}<|im_end|>"
+            f"Importance: {importance}\n"
+            f"Summary: {summary}<|im_end|>"
         )
         formatted.append(prompt)
     return {"text": formatted}
