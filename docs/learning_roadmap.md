@@ -254,7 +254,7 @@ Explain what ROUGE-1 means in plain English.
 | Topic | Resource |
 |-------|----------|
 | What are embeddings? | "Word2Vec" → "Sentence Transformers" progression |
-| What is a vector database? | Qdrant docs — "What is Qdrant?" |
+|c |
 | What is RAG? | LangChain RAG tutorial introduction |
 | FastAPI basics | FastAPI official tutorial (first 3 chapters) |
 | What is async Python? | asyncio basics — `async def`, `await` |

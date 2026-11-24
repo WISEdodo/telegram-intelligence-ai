@@ -169,21 +169,19 @@ class CleanMessageRepo:
         self.conn = conn
 
     def insert(self, msg: CleanMessage) -> Optional[int]:
-        """
-        Insert a cleaned message.
-        Returns the new row's id, or None if it was a duplicate (raw_id conflict).
-        """
         sql = """
             INSERT INTO messages_clean
-                (raw_id, source, text, date, views, forwards, reply_to, score)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                (raw_id, source, text, date, views, forwards, reply_to, 
+                 score, summary, guardrail_passed, novel_entities)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (raw_id) DO NOTHING
             RETURNING id;
         """
         with self.conn.cursor() as cur:
             cur.execute(sql, (
                 msg.raw_id, msg.source, msg.text, msg.date,
-                msg.views, msg.forwards, msg.reply_to, msg.score,
+                msg.views, msg.forwards, msg.reply_to, 
+                msg.score, msg.summary, msg.guardrail_passed, msg.novel_entities,
             ))
             row = cur.fetchone()
         return row[0] if row else None
@@ -198,7 +196,8 @@ class CleanMessageRepo:
         """Return the highest-scoring clean messages for a channel."""
         sql = """
             SELECT id, raw_id, source, text, date,
-                   views, forwards, reply_to, score, created_at
+                   views, forwards, reply_to, score,
+                   summary, guardrail_passed, novel_entities, created_at
             FROM   messages_clean
             WHERE  source = %s
             ORDER  BY score DESC, date DESC
@@ -213,7 +212,8 @@ class CleanMessageRepo:
         """Return messages from the last N hours — for digest generation."""
         sql = """
             SELECT id, raw_id, source, text, date,
-                   views, forwards, reply_to, score, created_at
+                   views, forwards, reply_to, score,
+                   summary, guardrail_passed, novel_entities, created_at
             FROM   messages_clean
             WHERE  source = %s
               AND  date >= NOW() - INTERVAL '%s hours'
@@ -227,12 +227,17 @@ class CleanMessageRepo:
 
     @staticmethod
     def _row_to_model(row: tuple) -> CleanMessage:
-        id_, raw_id, source, text, date, views, forwards, reply_to, score, created_at = row
+        (id_, raw_id, source, text, date, views, forwards, reply_to,
+         score, summary, guardrail_passed, novel_entities, created_at) = row
         return CleanMessage(
             id=id_, raw_id=raw_id, source=source,
             text=text, date=str(date),
             views=views or 0, forwards=forwards or 0,
-            reply_to=reply_to, score=score or 0.0, created_at=created_at,
+            reply_to=reply_to, score=score or 0.0,
+            summary=summary,
+            guardrail_passed=guardrail_passed if guardrail_passed is not None else True,
+            novel_entities=list(novel_entities) if novel_entities else [],
+            created_at=created_at,
         )
 
 

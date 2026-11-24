@@ -49,7 +49,7 @@ class RawMessage:
 class CleanMessage:
     """
     Mirrors the messages_clean table.
-    Populated by the data-cleaning pipeline (src/data/cleaner.py).
+    Populated by the data-cleaning and intelligence pipeline.
     """
     raw_id:     int                          # FK → messages_raw.id
     source:     str
@@ -60,8 +60,11 @@ class CleanMessage:
     forwards:   int = 0
     reply_to:   Optional[int] = None
 
-    # ── importance score (set by the ranking model) ──────────────────────────
-    score:      float = 0.0                  # 0.0 – 1.0
+    # ── AI Intelligence Outputs ──────────────────────────────────────────────
+    score:            float = 0.0            # 1 to 5 importance rating
+    summary:          Optional[str] = None   # factual 1-2 sentence summary
+    guardrail_passed: bool = True            # False if novel entities detected
+    novel_entities:   list[str] = field(default_factory=list)
 
     id:         Optional[int] = None
     created_at: Optional[datetime.datetime] = None

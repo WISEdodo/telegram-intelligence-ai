@@ -94,6 +94,16 @@ MIGRATIONS: list[tuple[str, str]] = [
         CREATE INDEX IF NOT EXISTS idx_digests_source ON digests(source);
         """,
     ),
+       # ── 005: add intelligence fields to messages_clean 
+    (
+        "005_clean_intelligence_fields",
+        """
+        ALTER TABLE messages_clean
+            ADD COLUMN IF NOT EXISTS summary TEXT,
+            ADD COLUMN IF NOT EXISTS guardrail_passed BOOLEAN DEFAULT TRUE,
+            ADD COLUMN IF NOT EXISTS novel_entities TEXT[];
+        """,
+    ),
 ]
 
 
