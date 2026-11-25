@@ -225,6 +225,22 @@ class CleanMessageRepo:
             rows = cur.fetchall()
         return [self._row_to_model(r) for r in rows]
 
+    def get_all(self, limit: int = 1000) -> list[CleanMessage]:
+        """Fetch all cleaned messages for indexing."""
+        sql = """
+            SELECT id, raw_id, source, text, date,
+                   views, forwards, reply_to, score,
+                   summary, guardrail_passed, novel_entities, created_at
+            FROM   messages_clean
+            ORDER  BY id ASC
+            LIMIT  %s;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (limit,))
+            rows = cur.fetchall()
+        return [self._row_to_model(r) for r in rows]
+        
+            
     @staticmethod
     def _row_to_model(row: tuple) -> CleanMessage:
         (id_, raw_id, source, text, date, views, forwards, reply_to,
