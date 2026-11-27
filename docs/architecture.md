@@ -150,15 +150,14 @@ FastAPI (port 8000)
         │
         ▼
 delivery/whatsapp.py
-  - WhatsApp Cloud API v19+
-  - Template message + text fallback
+  - WhatsApp Cloud API v19+ / Twilio fallback
+  - Template message + executive text digest
         │
         ▼
-dashboard/app.py (Streamlit, port 8501)
-  - Recent messages ranked by importance
-  - Search / Q&A interface
-  - Digest history
-  - Model evaluation results
+api/main.py (FastAPI REST & ReDoc / Swagger, port 8000)
+  - Interactive API explorer at /redoc & /docs
+  - Background asynchronous task endpoints via Celery
+  - Semantic search & grounded RAG endpoints
 ```
 
 ---
@@ -168,12 +167,11 @@ dashboard/app.py (Streamlit, port 8501)
 ```
 docker-compose.yml
 │
-├── postgres:15      (port 5432)  — primary datastore
-├── redis:7          (port 6379)  — job queue, caching
+├── postgres:15      (port 5433)  — primary datastore
+├── redis:7          (port 6379)  — job queue, caching, broker
 ├── qdrant/qdrant    (port 6333)  — vector store
-├── api              (port 8000)  — FastAPI
-├── worker           ──────────   — Celery/ARQ background jobs
-└── dashboard        (port 8501)  — Streamlit
+├── api              (port 8000)  — FastAPI REST backend
+└── worker           ──────────   — Celery background worker
 ```
 
 ---
@@ -189,7 +187,7 @@ docker-compose.yml
                                   │
                     ┌─────────────┴──────────────┐
                     ▼                            ▼
-             [WhatsApp Digest]          [Streamlit Dashboard]
+             [WhatsApp Digest]          [REST API / ReDoc Clients]
 ```
 
 ---
@@ -198,10 +196,10 @@ docker-compose.yml
 
 | Decision | Rationale |
 |----------|-----------|
-| QLoRA over full fine-tune | Fits on 16–24 GB VRAM; 4-bit quant preserves quality |
-| Qwen2.5-3B as base | Strong instruction-following, multilingual, permissive license |
+| QLoRA over full fine-tune | Fits on accessible GPUs; 4-bit quantization preserves quality |
+| Qwen2.5-1.5B as base | Strong instruction-following, lightweight, permissive license |
 | Qdrant over Pinecone | Self-hosted, no API cost, Docker-native |
-| FastAPI over Flask | Native async, auto OpenAPI docs, type safety with Pydantic |
-| Telethon over Pyrogram | More mature, better MTProto session management |
-| Redis for jobs | Simple, fast; avoids over-engineering with heavyweight MQ |
-| Streamlit for dashboard | Fastest path to a usable UI without React overhead |
+| FastAPI over Flask | Native async, auto OpenAPI/ReDoc docs, type safety with Pydantic |
+| Telethon over Pyrogram | Mature, reliable MTProto session management |
+| Redis + Celery | Scalable task queue; asynchronous GPU execution without API timeouts |
+| Headless Backend Architecture | Decoupled REST services with automated WhatsApp push reporting |

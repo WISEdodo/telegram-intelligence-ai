@@ -331,45 +331,40 @@ searchable knowledge and personalized WhatsApp digests.
 
 ---
 
-## Week 4: Delivery, Dashboard & Polish (Days 22–30)
+## Week 4: Delivery, Automation & Polish (Days 22–30)
 
 ### Day 22 — Digest Generator
-
 **Tasks:**
-- [ ] Write `src/pipeline/digest_generator.py`
-- [ ] Format digest: top-5 important messages with summaries + source links
-- [ ] Support configurable time window (last 6h, 24h, 7d)
-- [ ] Generate sample digest text and review formatting
+- [ ] Write `src/delivery/digest.py`
+- [ ] Format digest: top-5 important messages with factual summaries from last 24h
+- [ ] Deduplicate against `digests` database table to prevent repeat alerts
+- [ ] Generate sample digest text and test formatting
 
 ---
 
 ### Day 23 — WhatsApp Integration
-
 **Tasks:**
-- [ ] Set up WhatsApp Cloud API (Meta developer portal)
-- [ ] Write `src/delivery/whatsapp.py` — send template + text messages
-- [ ] Send test digest to your own number
-- [ ] Fallback: send via email if WhatsApp setup blocked
+- [ ] Set up WhatsApp Cloud API (or Twilio / webhook fallback)
+- [ ] Write `src/delivery/whatsapp.py` — send structured text digests
+- [ ] Send test digest to your own phone number
+- [ ] Fallback: log digest / store in DB if WhatsApp credentials pending
 
 ---
 
-### Day 24 — Streamlit Dashboard
-
+### Day 24 — Scheduled Automation (Celery Beat)
 **Tasks:**
-- [ ] Page 1: Recent important messages (ranked list)
-- [ ] Page 2: Search / Q&A interface
-- [ ] Page 3: Digest history
-- [ ] Page 4: Model evaluation results (table + charts)
-- [ ] Simple feedback buttons (👍 / 👎) per summary
+- [ ] Configure Celery Beat periodic task schedule in `src/jobs/celery_app.py`
+- [ ] Add periodic task: hourly Telegram sync + pipeline run
+- [ ] Add periodic task: morning executive digest dispatch (e.g. 08:00 AM)
+- [ ] Test beat scheduler triggering tasks into Redis
 
 ---
 
-### Day 25 — Connect Everything
-
+### Day 25 — Headless API Integration & Monitoring
 **Tasks:**
-- [ ] Dashboard calls FastAPI endpoints (not direct DB)
-- [ ] Background jobs feed the dashboard's data
-- [ ] Walk through end-to-end: new message → ingested → ranked → searchable → digest sent
+- [ ] Add digest trigger and history endpoints to FastAPI (`/api/digest/send`, `/api/digest/latest`)
+- [ ] Verify complete OpenAPI / ReDoc documentation at `/redoc`
+- [ ] Ensure health checks accurately report Redis, Postgres, and Qdrant states
 
 ---
 

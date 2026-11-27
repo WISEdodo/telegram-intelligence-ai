@@ -311,59 +311,59 @@ Show someone: Open Swagger UI at localhost:8000/docs. Demo each endpoint live.
 
 ---
 
-## Phase 5 — Delivery & Dashboard (Days 22–26)
+## Phase 5 — Automated Delivery & Scheduled Backend (Days 22–26)
 
-### 🎯 Learning Goals
-- Build a real UI without a frontend framework
-- Integrate with an external messaging API
-- Connect all components into one working system
+### 🎯 Learning Goals (Headless Backend Architecture)
+- Build an automated executive reporting and digest compilation service
+- Integrate with an external messaging API (WhatsApp / Telegram notifications)
+- Configure periodic background automation with Celery Beat and Redis
+- Implement end-to-end headless integration testing and audit logging
 
 ### 📖 Study Before Coding (1–2 hours)
 
 | Topic | Resource |
 |-------|----------|
-| Streamlit basics | Streamlit "Getting Started" (30 min) |
-| WhatsApp Cloud API | Meta developer docs — send message tutorial |
-| API authentication | Bearer tokens, how Authorization headers work |
+| Celery Beat & Periodic Tasks | Celery documentation on periodic tasks / crontab |
+| WhatsApp Cloud API / Messaging | Meta developer docs — send message tutorial / Twilio API |
+| Digest Formatting & Deduplication | Best practices for idempotent summary notifications |
 
 ### 🛠️ What You Build
 
-**Days 22–23 — Digest + WhatsApp**
+**Days 22–23 — Executive Digest Compilation + WhatsApp Delivery**
 ```
 What you learn:
-  - How to format structured text for messaging platforms
-  - How to send HTTP requests with httpx
-  - What a message template is in WhatsApp Business API
+  - How to aggregate and rank high-importance intelligence records
+  - How to prevent duplicate notifications by querying sent history
+  - Formatting markdown and structured text for mobile messaging
+  - Sending automated HTTP requests with retry logic via httpx
 
-Build: A function that generates a digest and sends it to your phone.
+Build: A service in src/delivery/ that compiles top 24h news and dispatches to WhatsApp.
 ```
 
-**Days 24–25 — Streamlit dashboard**
-```
-What you learn:
-  - Streamlit's reactive programming model (reruns on every interaction)
-  - st.session_state for managing state between reruns
-  - Plotly charts embedded in Streamlit
-  - How to call your own FastAPI from Streamlit
-
-Build: 4-page dashboard: Messages | Search | Digest History | Eval Results
-```
-
-**Day 26 — Connect everything**
+**Days 24–25 — Periodic Automation with Celery Beat**
 ```
 What you learn:
-  - Integration testing (does the whole flow work end-to-end?)
-  - How to trace a bug across multiple services
-  - Structured logging with loguru
+  - What Celery Beat does (the scheduler clock for Redis workers)
+  - How to configure crontab expressions for periodic background jobs
+  - Coordinating ingestion, AI summarization, and vector indexing on a schedule
 
-Task: Walk through the full flow: new message → stored → ranked →
-      searchable → digest sent to WhatsApp → visible in dashboard.
+Build: Background scheduler running hourly channel syncs + daily morning digests.
+```
+
+**Day 26 — Headless End-to-End Integration Test**
+```
+What you learn:
+  - Integration testing across multiple decoupled backend services
+  - Tracing messages from Telegram → Postgres → Celery/LoRA → Qdrant → WhatsApp
+  - Structured logging and pipeline health diagnostics
+
+Task: Run the complete headless autonomous loop end-to-end.
 ```
 
 ### ✅ Phase 5 Exit Milestone
-> "The full system works end-to-end: Telegram → AI Pipeline → WhatsApp + Dashboard."
+> "The backend system operates autonomously: new messages are fetched, summarized with LoRA, indexed in Qdrant, and executive briefings are pushed to WhatsApp on schedule."
 
-Show someone: A live demo. Real message comes in, gets summarized, appears in dashboard, gets sent to your WhatsApp.
+Show someone: Trigger the scheduled digest job and show the real-time WhatsApp alert arriving on your phone.
 
 ---
 
@@ -448,7 +448,7 @@ Phase 3    Transformer Architecture • LoRA • QLoRA • PEFT • Evaluation M
 Phase 4    Embeddings • Vector Search • RAG • FastAPI • Celery
   │
   ▼
-Phase 5    Streamlit • WhatsApp API • Integration • Logging
+Phase 5    Celery Beat • WhatsApp API • Headless Automation • Logging
   │
   ▼
 Phase 6    Docker Deployment • Documentation • Presentation

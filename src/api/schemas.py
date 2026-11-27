@@ -1,0 +1,63 @@
+"""
+src/api/schemas.py
+------------------
+Pydantic models for API request and response validation.
+"""
+
+from typing import List, Optional, Any, Dict
+from pydantic import BaseModel, Field
+
+
+# ── Health ────────────────────────────────────────────────────────────────────
+class HealthResponse(BaseModel):
+    status: str
+    postgres: str
+    qdrant: str
+
+
+# ── Search ────────────────────────────────────────────────────────────────────
+class SearchRequest(BaseModel):
+    query: str = Field(..., example="Casting news for upcoming movies")
+    limit: int = Field(default=5, ge=1, le=50)
+    min_importance: Optional[float] = Field(default=None, ge=1.0, le=5.0)
+
+
+class SearchHit(BaseModel):
+    similarity: float
+    score: float
+    summary: str
+    source: str
+    date: str
+    guardrail_passed: bool
+
+
+class SearchResponse(BaseModel):
+    query: str
+    count: int
+    results: List[SearchHit]
+
+
+# ── RAG Q&A ───────────────────────────────────────────────────────────────────
+class AskRequest(BaseModel):
+    query: str = Field(..., example="When will 'The Rescue' be released?")
+    top_k: int = Field(default=4, ge=1, le=10)
+    min_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
+
+
+class AskResponse(BaseModel):
+    query: str
+    answer: str
+    sources_count: int
+    sources: List[Dict[str, Any]]
+
+
+# ── Recent Messages ───────────────────────────────────────────────────────────
+class CleanMessageSchema(BaseModel):
+    id: int
+    raw_id: int
+    source: str
+    summary: Optional[str]
+    score: float
+    guardrail_passed: bool
+    novel_entities: List[str]
+    date: str

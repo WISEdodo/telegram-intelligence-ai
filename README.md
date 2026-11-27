@@ -59,15 +59,15 @@ Telegram API
      ▼
 ┌─────────────────┐      ┌──────────────────┐
 │  FastAPI Backend │─────▶│  Redis (jobs)    │
-│  /ingest         │      └──────────────────┘
-│  /summarize      │
-│  /search         │
-│  /digest         │
-└─────────────────┘
-     │
-     ├─────────────────────────────▶ Streamlit Dashboard
-     │
-     └─────────────────────────────▶ WhatsApp Cloud API
+│  /health         │      └──────────────────┘
+│  /api/search     │               │
+│  /api/ask (RAG)  │               ▼
+│  /api/jobs/sync  │      ┌──────────────────┐
+└─────────────────┘      │  Celery Worker   │
+     │                   └──────────────────┘
+     │                             │
+     ▼                             ▼
+ReDoc / REST Clients       WhatsApp Executive Digest
 ```
 
 See `docs/architecture.md` for the detailed component diagram.
@@ -105,17 +105,14 @@ telegram-intelligence-ai/
 │   ├── ingestion/          # Telegram client & sync
 │   ├── data/               # Cleaning, labeling, dataset builder
 │   ├── training/           # QLoRA training & evaluation
-│   ├── models/             # Inference, summarizer, ranker
-│   ├── rag/                # Embeddings, Qdrant, retriever
-│   ├── pipeline/           # Rank+Summarize, digest generator
-│   ├── api/                # FastAPI app & routes
-│   ├── delivery/           # WhatsApp / email delivery
-│   ├── db/                 # SQLModel models, session, repos
-│   ├── jobs/               # Background jobs (sync, digest)
+│   ├── models/             # Fine-tuned LoRA inference & guardrail
+│   ├── rag/                # Embeddings, Qdrant vector store, RAG engine
+│   ├── pipeline/           # Batch summarization pipeline
+│   ├── api/                # FastAPI app, schemas, & routes
+│   ├── delivery/           # WhatsApp executive digest delivery
+│   ├── db/                 # PostgreSQL models, session, repositories
+│   ├── jobs/               # Celery async worker & background tasks
 │   └── utils/              # Config, logging, metrics
-│
-├── dashboard/
-│   └── app.py              # Streamlit dashboard
 │
 ├── scripts/
 │   ├── export_dataset.py
