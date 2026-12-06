@@ -320,6 +320,22 @@ class DigestRepo:
             rows = cur.fetchall()
         return [self._row_to_model(r) for r in rows]
 
+    def get_already_sent_message_ids(self, source: str) -> set[int]:
+        """
+        Return a set of all raw message IDs that have already been included
+        in previously compiled digests for this channel.
+        """
+        sql = """
+            SELECT unnest(message_ids)
+            FROM   digests
+            WHERE  source = %s;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (source,))
+            rows = cur.fetchall()
+        return {r[0] for r in rows if r[0] is not None}
+
+
     @staticmethod
     def _row_to_model(row: tuple) -> Digest:
         id_, source, body, message_ids, sent_at, created_at = row
