@@ -14,6 +14,10 @@ from src.db.repository import RawMessageRepo, CleanMessageRepo
 from src.db.models import CleanMessage
 from src.models.inference import TelegramIntelModel
 from src.rag.vector_store import TelegramVectorStore
+import asyncio
+from src.ingestion.sync import main as sync_telegram_main
+from src.delivery.digest import DigestCompiler
+from src.delivery.whatsapp import WhatsAppClient
 
 logger = logging.getLogger(__name__)
 
@@ -115,3 +119,42 @@ def run_intelligence_pipeline(self, source: str = None, batch_size: int = 50):
         "processed_count": len(processed_ids),
         "processed_ids": processed_ids,
     }
+
+# --------------------------------------------------
+# TASK 1: Intelligence Pipeline
+# --------------------------------------------------
+
+
+@celery_app.task(name="tasks.sync_and_process")
+def sync_and_process():
+    """
+    Scheduled job:
+    1. Pulls new messages from Telegram into Postgres
+    2. Runs LoRA summarization + Qdrant indexing
+    """
+    logger.info("Running scheduled Telegram sync...")
+    asyncio.run(sync_telegram_main())
+    return run_intelligence_pipeline()
+
+# --------------------------------------------------
+# TASK 2: Compile & Send Digest via WhatsApp
+# --------------------------------------------------
+
+
+@celery_app.task(name="tasks.compile_and_send_digest")
+def compile_and_send_digest(source: str = None):
+    """
+    Scheduled job:
+    1. Compiles unsent messages into a new digest
+    2. Delivers the digest via WhatsApp
+    """
+    source = source or os.getenv("TELEGRAM_SOURCE", "@IPAPKORN")
+    logger.info(f"Running scheduled digest for {source}...")
+
+    digest = DigestCompiler().compile(source=source)
+    if not digest:
+        logger.info("No new messages to include in digest.")
+        return {"status": "skipped", "reason": "no_new_messages"}
+
+    chunks = WhatsAppClient().deliver_digest(digest)
+    return {"status": "sent", "digest_id": digest.id, "chunks": chunks}

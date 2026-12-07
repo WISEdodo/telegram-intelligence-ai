@@ -61,3 +61,11 @@ class CleanMessageSchema(BaseModel):
     guardrail_passed: bool
     novel_entities: List[str]
     date: str
+
+# ── Digests ───────────────────────────────────────────────────────────────────
+class DigestSchema(BaseModel):
+    id: Optional[int]
+    source: str
+    body: str
+    message_ids: List[int]
+    sent_at: Optional[str]    
