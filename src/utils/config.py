@@ -64,7 +64,20 @@ class Settings(BaseSettings):
         """Parse the space-separated sources string into a Python list."""
         return [s.strip() for s in self.telegram_sources.split() if s.strip()]
 
+    # ── WhatsApp Cloud API ────────────────────────────────────────────────────
+    whatsapp_access_token: str = Field(default="")
+    whatsapp_phone_number_id: str = Field(default="")
+    whatsapp_api_version: str = Field(default="v19.0")
+    whatsapp_recipients: str = Field(default="")
 
+    @property
+    def whatsapp_recipient_list(self) -> list[str]:
+        """Parse comma-separated recipient phone numbers."""
+        return [r.strip() for r in self.whatsapp_recipients.split(",") if r.strip()]
+
+        
 # Module-level singleton — import this everywhere:
 #   from src.utils.config import settings
 settings = Settings()
+
+
