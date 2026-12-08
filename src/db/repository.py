@@ -345,3 +345,56 @@ class DigestRepo:
             sent_at=str(sent_at) if sent_at else None,
             created_at=created_at,
         )
+
+
+# ── ConfigRepo ────────────────────────────────────────────────────────────────
+
+class ConfigRepo:       
+    """Stores and retrieves dynamic channel & WhatsApp settings (row id=1)."""
+
+    def __init__(self, conn: Conn) -> None:
+        self.conn = conn
+
+    def get(self) -> Optional[dict]:
+        sql = """
+            SELECT telegram_sources, whatsapp_recipients, min_importance, updated_at
+            FROM   app_config
+            WHERE  id = 1;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql)
+            row = cur.fetchone()
+        if not row:
+            return None
+        return {
+            "telegram_sources": list(row[0] or []),
+            "whatsapp_recipients": list(row[1] or []),
+            "min_importance": float(row[2]),
+            "updated_at": str(row[3]),
+        }
+
+    def save(
+        self,
+        telegram_sources: list[str],
+        whatsapp_recipients: list[str],
+        min_importance: float = 0.0,
+    ) -> dict:
+        sql = """
+            INSERT INTO app_config (id, telegram_sources, whatsapp_recipients, min_importance, updated_at)
+            VALUES (1, %s, %s, %s, NOW())
+            ON CONFLICT (id) DO UPDATE SET
+                telegram_sources    = EXCLUDED.telegram_sources,
+                whatsapp_recipients = EXCLUDED.whatsapp_recipients,
+                min_importance      = EXCLUDED.min_importance,
+                updated_at          = NOW()
+            RETURNING telegram_sources, whatsapp_recipients, min_importance, updated_at;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (telegram_sources, whatsapp_recipients, min_importance))
+            row = cur.fetchone()
+        return {
+            "telegram_sources": list(row[0] or []),
+            "whatsapp_recipients": list(row[1] or []),
+            "min_importance": float(row[2]),
+            "updated_at": str(row[3]),
+        }

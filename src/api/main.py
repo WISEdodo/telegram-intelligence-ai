@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from celery.result import AsyncResult
-from src.jobs.tasks import run_intelligence_pipeline
+from src.jobs.tasks import run_intelligence_pipeline,compile_and_send_digest
 
 # Ensure src can be imported
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
@@ -21,7 +21,8 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.db.session import db_connection
-from src.db.repository import CleanMessageRepo
+from src.db.repository import CleanMessageRepo, DigestRepo ,ConfigRepo
+from src.utils.config import settings
 from src.rag.vector_store import TelegramVectorStore
 from src.rag.qa import TelegramRAG
 from src.api.schemas import (
@@ -32,6 +33,8 @@ from src.api.schemas import (
     AskRequest,
     AskResponse,
     CleanMessageSchema,
+    DigestSchema,
+    AppConfigSchema,
 )
 
 # ── Lifespan Event: Initialize RAG and Vector Store once at startup ──────────
@@ -210,3 +213,64 @@ def get_job_status(task_id: str):
         "status": result.status,  # PENDING, PROCESSING, SUCCESS, FAILURE
         "info": result.info,
     }        
+
+# ── Digest Endpoints ──────────────────────────────────────────────────────────
+@app.post("/api/digest/send", tags=["Digest"])
+def trigger_digest(source: str = "@IPAPKORN"):
+    """
+    Queues a Celery task to compile unsent messages and send via WhatsApp.
+    """
+    task = compile_and_send_digest.delay(source=source)
+    return {
+        "task_id": task.id,
+        "status": "queued",
+        "message": f"Digest compilation & delivery queued for {source}.",
+    }
+
+
+@app.get("/api/digest/latest", response_model=DigestSchema, tags=["Digest"])
+def get_latest_digest(source: str = Query(default="@IPAPKORN")):
+    """
+    Fetch the most recently generated digest from PostgreSQL.
+    """
+    with db_connection() as conn:
+        digest = DigestRepo(conn).get_latest(source=source)
+    if not digest:
+        raise HTTPException(status_code=404, detail=f"No digests found for {source}")
+
+    return DigestSchema(
+        id=digest.id,
+        source=digest.source,
+        body=digest.body,
+        message_ids=digest.message_ids,
+        sent_at=digest.sent_at,
+    )    
+
+# ── Dynamic Config Endpoints ──────────────────────────────────────────────────
+@app.get("/api/config", response_model=AppConfigSchema, tags=["Config"])
+def get_app_config():
+    """Return current DB config, falling back to .env defaults if not yet saved."""
+    with db_connection() as conn:
+        cfg = ConfigRepo(conn).get()
+    if cfg:
+        return AppConfigSchema(**cfg)
+    return AppConfigSchema(
+        telegram_sources=settings.telegram_source_list,
+        whatsapp_recipients=settings.whatsapp_recipient_list,
+        min_importance=0.0,
+    )
+
+
+@app.put("/api/config", response_model=AppConfigSchema, tags=["Config"])
+def update_app_config(req: AppConfigSchema):
+    """Save Telegram channels, WhatsApp recipients, and min_importance to Postgres."""
+    sources = [s.strip() for s in req.telegram_sources if s.strip()]
+    recipients = [r.strip() for r in req.whatsapp_recipients if r.strip()]
+    with db_connection() as conn:
+        saved = ConfigRepo(conn).save(
+            telegram_sources=sources,
+            whatsapp_recipients=recipients,
+            min_importance=req.min_importance,
+        )
+        conn.commit()
+    return AppConfigSchema(**saved)    

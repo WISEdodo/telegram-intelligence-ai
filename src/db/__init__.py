@@ -8,7 +8,7 @@ Import from here, not from sub-modules directly.
 """
 
 from src.db.models import CleanMessage, Digest, RawMessage
-from src.db.repository import CleanMessageRepo, DigestRepo, RawMessageRepo
+from src.db.repository import CleanMessageRepo, DigestRepo, RawMessageRepo,ConfigRepo
 from src.db.session import close_pool, db_connection
 from src.db.migrations import run_migrations
 
@@ -26,4 +26,6 @@ __all__ = [
     "close_pool",
     # Migrations
     "run_migrations",
+    "ConfigRepo",
+
 ]

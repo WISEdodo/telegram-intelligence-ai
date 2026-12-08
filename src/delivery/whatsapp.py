@@ -18,7 +18,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from src.utils.config import settings
 from src.db.models import Digest
-from src.db.repository import DigestRepo
+from src.db.repository import ConfigRepo, DigestRepo
 from src.db.session import db_connection
 
 logger = logging.getLogger(__name__)
@@ -93,20 +93,27 @@ class WhatsAppClient:
             logger.info(f"[SENT] WhatsApp message delivered to {recipient} (HTTP {resp.status_code})")
             return True
 
-    def deliver_digest(self, digest: Digest, mark_in_db: bool = True) -> int:
-        """Chunk and send a Digest to all configured recipients."""
-        chunks = self.chunk_message(digest.body)
-        targets = self.recipients if self.is_configured else ["DRY_RUN_RECIPIENT"]
+def deliver_digest(self, digest: Digest, mark_in_db: bool = True) -> int:
+    """Chunk and send a Digest to all configured recipients."""
+    chunks = self.chunk_message(digest.body)
 
-        for recipient in targets:
-            for chunk in chunks:
-                self.send_text(recipient, chunk)
+    with db_connection() as conn:
+        db_cfg = ConfigRepo(conn).get()
 
-        if mark_in_db and self.is_configured and digest.id is not None:
-            sent_at = datetime.now(timezone.utc).isoformat()
-            with db_connection() as conn:
-                DigestRepo(conn).mark_sent(digest.id, sent_at)
-                conn.commit()
-            logger.info(f"Digest #{digest.id} marked as sent in PostgreSQL.")
+    dynamic_recipients = (db_cfg or {}).get("whatsapp_recipients") or self.recipients
+    targets = dynamic_recipients if self.is_configured else ["DRY_RUN_RECIPIENT"]
 
-        return len(chunks)
+    for recipient in targets:
+        for chunk in chunks:
+            self.send_text(recipient, chunk)
+
+    if mark_in_db and self.is_configured and digest.id is not None:
+        sent_at = datetime.now(timezone.utc).isoformat()
+
+        with db_connection() as conn:
+            DigestRepo(conn).mark_sent(digest.id, sent_at)
+            conn.commit()
+
+        logger.info(f"Digest #{digest.id} marked as sent in PostgreSQL.")
+
+    return len(chunks)

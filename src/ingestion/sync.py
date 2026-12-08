@@ -16,7 +16,7 @@ Run with:
 import asyncio
 import logging
 
-from src.db import RawMessageRepo, db_connection, run_migrations
+from src.db import ConfigRepo, RawMessageRepo, db_connection, run_migrations
 from src.ingestion.telegram_client import TelegramIntelClient
 from src.utils.config import settings
 
@@ -36,8 +36,10 @@ async def main():
     client = TelegramIntelClient()
     await client.connect()
 
-    # ── 3. Read channel list from .env ─────────────────────────────────────────
-    sources = settings.telegram_source_list
+    with db_connection() as conn:
+       db_cfg = ConfigRepo(conn).get()
+    # ── 3. Read channel list from .env or dynamically ─────────────────────────────────────────
+    sources = (db_cfg or {}).get("telegram_sources") or settings.telegram_source_list
     if not sources:
         logger.warning("TELEGRAM_SOURCES is empty in .env — nothing to sync!")
         logger.warning("Add:  TELEGRAM_SOURCES=@channel1 @channel2")

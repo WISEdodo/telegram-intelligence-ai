@@ -68,4 +68,12 @@ class DigestSchema(BaseModel):
     source: str
     body: str
     message_ids: List[int]
-    sent_at: Optional[str]    
+    sent_at: Optional[str]
+
+
+# ── Dynamic App Config ────────────────────────────────────────────────────────
+class AppConfigSchema(BaseModel):
+    telegram_sources: List[str] = Field(default_factory=list, example=["@IPAPKORN"])
+    whatsapp_recipients: List[str] = Field(default_factory=list, example=["+919876543210"])
+    min_importance: float = Field(default=0.0, ge=0.0, le=5.0)
+    updated_at: Optional[str] = None        

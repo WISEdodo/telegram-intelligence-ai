@@ -104,6 +104,19 @@ MIGRATIONS: list[tuple[str, str]] = [
             ADD COLUMN IF NOT EXISTS novel_entities TEXT[];
         """,
     ),
+        # ── 006: dynamic application config ─────────────────────────────────────
+    (
+        "006_app_config",
+        """
+        CREATE TABLE IF NOT EXISTS app_config (
+            id                  INT PRIMARY KEY DEFAULT 1,
+            telegram_sources    TEXT[]  NOT NULL DEFAULT ARRAY[]::TEXT[],
+            whatsapp_recipients TEXT[]  NOT NULL DEFAULT ARRAY[]::TEXT[],
+            min_importance      FLOAT   NOT NULL DEFAULT 0.0,
+            updated_at          TIMESTAMPTZ DEFAULT NOW()
+        );
+        """,
+    ),
 ]
 
 
