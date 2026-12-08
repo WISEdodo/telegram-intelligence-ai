@@ -74,3 +74,6 @@ qdrant_data/
 # ── Logs ─────────────────────────────────────────────────────────────────────
 *.log
 logs/
+
+*.session-journal
+celerybeat-schedule*
