@@ -128,15 +128,26 @@ def run_intelligence_pipeline(self, source: str = None, batch_size: int = 50):
 
 
 @celery_app.task(name="tasks.sync_and_process")
-def sync_and_process():
+def sync_and_process(batch_size: int = 50):
     """
-    Scheduled job:
-    1. Pulls new messages from Telegram into Postgres
-    2. Runs LoRA summarization + Qdrant indexing
+    Scheduled / on-demand job:
+    1. Pulls new messages from Telegram into Postgres (for all configured channels)
+    2. Runs LoRA summarization + Qdrant indexing for each channel
     """
-    logger.info("Running scheduled Telegram sync...")
+    from src.db.repository import ConfigRepo
+    from src.utils.config import settings
+
+    logger.info("Running Telegram sync...")
     asyncio.run(sync_telegram_main())
-    return run_intelligence_pipeline()
+
+    with db_connection() as conn:
+        db_cfg = ConfigRepo(conn).get() or {}
+    sources = db_cfg.get("telegram_sources") or settings.telegram_source_list or ["@IPAPKORN"]
+
+    results = {}
+    for src in sources:
+        results[src] = run_intelligence_pipeline(source=src, batch_size=batch_size)
+    return {"status": "success", "channels": results}
 
 # --------------------------------------------------
 # TASK 2: Compile & Send Digest via WhatsApp

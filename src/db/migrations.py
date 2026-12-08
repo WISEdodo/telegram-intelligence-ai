@@ -117,6 +117,20 @@ MIGRATIONS: list[tuple[str, str]] = [
         );
         """,
     ),
+    # ── 007: dynamic WhatsApp & Telegram API credentials ──────────────────────
+    (
+        "007_app_config_credentials",
+        """
+        ALTER TABLE app_config
+            ADD COLUMN IF NOT EXISTS whatsapp_access_token    TEXT DEFAULT '',
+            ADD COLUMN IF NOT EXISTS whatsapp_phone_number_id TEXT DEFAULT '',
+            ADD COLUMN IF NOT EXISTS whatsapp_api_version     TEXT DEFAULT 'v19.0',
+            ADD COLUMN IF NOT EXISTS telegram_api_id          BIGINT DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS telegram_api_hash        TEXT DEFAULT '',
+            ADD COLUMN IF NOT EXISTS telegram_phone           TEXT DEFAULT '',
+            ADD COLUMN IF NOT EXISTS telegram_session_string  TEXT DEFAULT '';
+        """,
+    ),
 ]
 
 

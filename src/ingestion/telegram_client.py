@@ -10,8 +10,10 @@ import logging
 
 from telethon import TelegramClient
 from telethon.errors import FloodWaitError
+from telethon.sessions import StringSession
 from telethon.tl.types import Message
 
+from src.db import ConfigRepo, db_connection
 from src.utils.config import settings
 
 logger = logging.getLogger(__name__)
@@ -21,20 +23,23 @@ class TelegramIntelClient:
     """A thin wrapper around Telethon for fetching channel messages."""
 
     def __init__(self):
-        # "telegram_session" → saves a .session file so you only log in once
-        self.client = TelegramClient(
-            "telegram_session",
-            settings.telegram_api_id,
-            settings.telegram_api_hash,
-        )
+        with db_connection() as conn:
+            db_cfg = ConfigRepo(conn).get() or {}
+
+        api_id = db_cfg.get("telegram_api_id") or settings.telegram_api_id
+        api_hash = db_cfg.get("telegram_api_hash") or settings.telegram_api_hash
+        self._phone = db_cfg.get("telegram_phone") or settings.telegram_phone
+        session_str = db_cfg.get("telegram_session_string") or ""
+
+        session = StringSession(session_str) if session_str else "telegram_session"
+        self.client = TelegramClient(session, api_id, api_hash)
 
     async def connect(self):
         """
         Start the Telegram session.
-        Requires telegram_session.session to already exist (run auth_setup.py once).
-        After that this is fully headless — no prompts, no interaction needed.
+        Uses StringSession from Postgres if configured, or telegram_session.session fallback.
         """
-        await self.client.start(phone=lambda: settings.telegram_phone)  # type: ignore[misc]
+        await self.client.start(phone=lambda: self._phone)  # type: ignore[misc]
         me = await self.client.get_me()
         logger.info(f"Logged in as: {me.username} | phone: {me.phone}")
 

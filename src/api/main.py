@@ -13,15 +13,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from celery.result import AsyncResult
-from src.jobs.tasks import run_intelligence_pipeline,compile_and_send_digest
+from src.jobs.tasks import run_intelligence_pipeline, compile_and_send_digest, sync_and_process
 
 # Ensure src can be imported
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from telethon import TelegramClient
+from telethon.errors import SessionPasswordNeededError
+from telethon.sessions import StringSession
+
 from src.db.session import db_connection
-from src.db.repository import CleanMessageRepo, DigestRepo ,ConfigRepo
+from src.db.repository import CleanMessageRepo, DigestRepo, ConfigRepo
 from src.utils.config import settings
 from src.rag.vector_store import TelegramVectorStore
 from src.rag.qa import TelegramRAG
@@ -35,6 +39,9 @@ from src.api.schemas import (
     CleanMessageSchema,
     DigestSchema,
     AppConfigSchema,
+    TelegramSendCodeRequest,
+    TelegramSendCodeResponse,
+    TelegramVerifyCodeRequest,
 )
 
 # ── Lifespan Event: Initialize RAG and Vector Store once at startup ──────────
@@ -190,16 +197,16 @@ def get_recent_messages(
 
 # ── Trigger Background Pipeline ───────────────────────────────────────────────
 @app.post("/api/jobs/sync", tags=["Background Jobs"])
-def trigger_pipeline_job(source: str = "@IPAPKORN", limit: int = 20):
+def trigger_pipeline_job(limit: int = 20):
     """
-    Triggers the summarization pipeline asynchronously via Celery.
+    Triggers Telegram ingestion + LoRA summarization + Qdrant indexing via Celery.
     Returns immediately with a task_id.
     """
-    task = run_intelligence_pipeline.delay(source=source, batch_size=limit)
+    task = sync_and_process.delay(batch_size=limit)
     return {
         "task_id": task.id,
         "status": "queued",
-        "message": f"Pipeline job for {source} dispatched to Celery.",
+        "message": "Telegram sync & AI pipeline dispatched to Celery.",
     }
 # ── Check Job Status ──────────────────────────────────────────────────────────
 @app.get("/api/jobs/{task_id}", tags=["Background Jobs"])
@@ -253,17 +260,36 @@ def get_app_config():
     with db_connection() as conn:
         cfg = ConfigRepo(conn).get()
     if cfg:
-        return AppConfigSchema(**cfg)
+        return AppConfigSchema(
+            telegram_sources=cfg["telegram_sources"] or settings.telegram_source_list,
+            whatsapp_recipients=cfg["whatsapp_recipients"] or settings.whatsapp_recipient_list,
+            min_importance=cfg["min_importance"],
+            whatsapp_access_token=cfg["whatsapp_access_token"] or settings.whatsapp_access_token,
+            whatsapp_phone_number_id=cfg["whatsapp_phone_number_id"] or settings.whatsapp_phone_number_id,
+            whatsapp_api_version=cfg["whatsapp_api_version"] or settings.whatsapp_api_version,
+            telegram_api_id=cfg["telegram_api_id"] or settings.telegram_api_id,
+            telegram_api_hash=cfg["telegram_api_hash"] or settings.telegram_api_hash,
+            telegram_phone=cfg["telegram_phone"] or settings.telegram_phone,
+            telegram_connected=bool(cfg.get("telegram_session_string")),
+            updated_at=cfg["updated_at"],
+        )
     return AppConfigSchema(
         telegram_sources=settings.telegram_source_list,
         whatsapp_recipients=settings.whatsapp_recipient_list,
         min_importance=0.0,
+        whatsapp_access_token=settings.whatsapp_access_token,
+        whatsapp_phone_number_id=settings.whatsapp_phone_number_id,
+        whatsapp_api_version=settings.whatsapp_api_version,
+        telegram_api_id=settings.telegram_api_id,
+        telegram_api_hash=settings.telegram_api_hash,
+        telegram_phone=settings.telegram_phone,
+        telegram_connected=False,
     )
 
 
 @app.put("/api/config", response_model=AppConfigSchema, tags=["Config"])
 def update_app_config(req: AppConfigSchema):
-    """Save Telegram channels, WhatsApp recipients, and min_importance to Postgres."""
+    """Save Telegram channels, WhatsApp API settings, and Telegram keys to Postgres."""
     sources = [s.strip() for s in req.telegram_sources if s.strip()]
     recipients = [r.strip() for r in req.whatsapp_recipients if r.strip()]
     with db_connection() as conn:
@@ -271,6 +297,71 @@ def update_app_config(req: AppConfigSchema):
             telegram_sources=sources,
             whatsapp_recipients=recipients,
             min_importance=req.min_importance,
+            whatsapp_access_token=req.whatsapp_access_token.strip(),
+            whatsapp_phone_number_id=req.whatsapp_phone_number_id.strip(),
+            whatsapp_api_version=req.whatsapp_api_version.strip() or "v19.0",
+            telegram_api_id=req.telegram_api_id,
+            telegram_api_hash=req.telegram_api_hash.strip(),
+            telegram_phone=req.telegram_phone.strip(),
         )
         conn.commit()
-    return AppConfigSchema(**saved)    
+    return AppConfigSchema(
+        **{k: v for k, v in saved.items() if k != "telegram_session_string"},
+        telegram_connected=bool(saved.get("telegram_session_string")),
+    )
+
+
+# ── Telegram Frontend OTP Auth ────────────────────────────────────────────────
+@app.post("/api/telegram/send-code", response_model=TelegramSendCodeResponse, tags=["Config"])
+async def telegram_send_code(req: TelegramSendCodeRequest):
+    """Step 1: Send OTP code to the user's Telegram app/phone."""
+    client = TelegramClient(StringSession(), req.api_id, req.api_hash)
+    await client.connect()
+    try:
+        sent = await client.send_code_request(req.phone)
+        temp_session = client.session.save()
+        return TelegramSendCodeResponse(
+            phone_code_hash=sent.phone_code_hash,
+            temp_session=temp_session,
+            message=f"Verification code sent to {req.phone}. Check your Telegram app.",
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to send code: {e}")
+    finally:
+        await client.disconnect()
+
+
+@app.post("/api/telegram/verify-code", tags=["Config"])
+async def telegram_verify_code(req: TelegramVerifyCodeRequest):
+    """Step 2: Verify OTP (and optional 2FA password) and save StringSession to Postgres."""
+    client = TelegramClient(StringSession(req.temp_session), req.api_id, req.api_hash)
+    await client.connect()
+    try:
+        try:
+            await client.sign_in(
+                phone=req.phone,
+                code=req.code.strip(),
+                phone_code_hash=req.phone_code_hash,
+            )
+        except SessionPasswordNeededError:
+            if not req.password:
+                raise HTTPException(status_code=401, detail="2FA password required.")
+            await client.sign_in(password=req.password)
+
+        session_str = client.session.save()
+        me = await client.get_me()
+        with db_connection() as conn:
+            ConfigRepo(conn).save_telegram_session(session_str)
+            conn.commit()
+
+        return {
+            "status": "connected",
+            "username": me.username,
+            "phone": me.phone,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Telegram verification failed: {e}")
+    finally:
+        await client.disconnect()

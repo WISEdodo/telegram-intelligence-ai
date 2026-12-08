@@ -35,22 +35,68 @@ tab_config, tab_ask, tab_search, tab_digest = st.tabs(
 
 # ── Tab 1: Dynamic Configuration & Triggers ──────────────────────────────────
 with tab_config:
-    st.subheader("Configure Telegram Channels & WhatsApp Recipients")
+    st.subheader("Configure Telegram, WhatsApp & AI Preferences")
     try:
         cfg = httpx.get(f"{API_URL}/api/config", timeout=5.0).json()
     except Exception as e:
-        cfg = {"telegram_sources": [], "whatsapp_recipients": [], "min_importance": 0.0}
+        cfg = {
+            "telegram_sources": [],
+            "whatsapp_recipients": [],
+            "min_importance": 0.0,
+            "whatsapp_access_token": "",
+            "whatsapp_phone_number_id": "",
+            "whatsapp_api_version": "v19.0",
+            "telegram_api_id": 0,
+            "telegram_api_hash": "",
+            "telegram_phone": "",
+            "telegram_connected": False,
+        }
         st.warning(f"Could not load config: {e}")
 
     with st.form("config_form"):
-        sources_text = st.text_area(
-            "Telegram Channels (one per line, e.g. @IPAPKORN)",
-            value="\n".join(cfg.get("telegram_sources", [])),
-        )
-        recipients_text = st.text_area(
-            "WhatsApp Recipients (one per line with country code, e.g. +919876543210)",
-            value="\n".join(cfg.get("whatsapp_recipients", [])),
-        )
+        c_tg, c_wa = st.columns(2)
+        with c_tg:
+            st.markdown("#### 📡 Telegram Settings")
+            sources_text = st.text_area(
+                "Telegram Channels (one per line, e.g. @IPAPKORN)",
+                value="\n".join(cfg.get("telegram_sources", [])),
+            )
+            tg_api_id = st.number_input(
+                "Telegram API ID",
+                min_value=0,
+                value=int(cfg.get("telegram_api_id") or 0),
+                step=1,
+            )
+            tg_api_hash = st.text_input(
+                "Telegram API Hash",
+                value=cfg.get("telegram_api_hash", ""),
+                type="password",
+            )
+            tg_phone = st.text_input(
+                "Telegram Phone (with country code)",
+                value=cfg.get("telegram_phone", ""),
+            )
+
+        with c_wa:
+            st.markdown("#### 📱 WhatsApp Cloud API Settings")
+            recipients_text = st.text_area(
+                "WhatsApp Recipients (one per line, e.g. +919876543210)",
+                value="\n".join(cfg.get("whatsapp_recipients", [])),
+            )
+            wa_token = st.text_input(
+                "WhatsApp Access Token",
+                value=cfg.get("whatsapp_access_token", ""),
+                type="password",
+            )
+            wa_phone_id = st.text_input(
+                "WhatsApp Phone Number ID",
+                value=cfg.get("whatsapp_phone_number_id", ""),
+            )
+            wa_version = st.text_input(
+                "WhatsApp API Version",
+                value=cfg.get("whatsapp_api_version", "v19.0"),
+            )
+
         min_imp = st.slider(
             "Minimum Importance Score",
             min_value=0.0,
@@ -58,19 +104,69 @@ with tab_config:
             value=float(cfg.get("min_importance", 0.0)),
             step=0.5,
         )
-        submitted = st.form_submit_button("💾 Save Configuration")
+        submitted = st.form_submit_button("💾 Save All Configuration")
 
         if submitted:
             payload = {
                 "telegram_sources": [s.strip() for s in sources_text.splitlines() if s.strip()],
                 "whatsapp_recipients": [r.strip() for r in recipients_text.splitlines() if r.strip()],
                 "min_importance": min_imp,
+                "whatsapp_access_token": wa_token.strip(),
+                "whatsapp_phone_number_id": wa_phone_id.strip(),
+                "whatsapp_api_version": wa_version.strip() or "v19.0",
+                "telegram_api_id": int(tg_api_id),
+                "telegram_api_hash": tg_api_hash.strip(),
+                "telegram_phone": tg_phone.strip(),
             }
             resp = httpx.put(f"{API_URL}/api/config", json=payload, timeout=10.0)
             if resp.status_code == 200:
                 st.success("Configuration saved to PostgreSQL!")
             else:
                 st.error(f"Failed to save: {resp.text}")
+
+    # ── Telegram Account Login (OTP) ──────────────────────────────────────────
+    with st.expander(
+        f"🔐 Telegram Account Login ({'Connected via DB Session' if cfg.get('telegram_connected') else 'Using local .session / Not linked'})"
+    ):
+        if st.button("1️⃣ Send Telegram OTP Code"):
+            r = httpx.post(
+                f"{API_URL}/api/telegram/send-code",
+                json={
+                    "api_id": int(tg_api_id),
+                    "api_hash": tg_api_hash.strip(),
+                    "phone": tg_phone.strip(),
+                },
+                timeout=20.0,
+            )
+            if r.status_code == 200:
+                data = r.json()
+                st.session_state["tg_auth"] = data
+                st.success(data["message"])
+            else:
+                st.error(f"Failed: {r.text}")
+
+        if "tg_auth" in st.session_state:
+            otp_code = st.text_input("Enter Telegram OTP Code")
+            twofa_pw = st.text_input("2FA Password (only if enabled)", type="password")
+            if st.button("2️⃣ Verify OTP & Save Session"):
+                r = httpx.post(
+                    f"{API_URL}/api/telegram/verify-code",
+                    json={
+                        "api_id": int(tg_api_id),
+                        "api_hash": tg_api_hash.strip(),
+                        "phone": tg_phone.strip(),
+                        "code": otp_code.strip(),
+                        "phone_code_hash": st.session_state["tg_auth"]["phone_code_hash"],
+                        "temp_session": st.session_state["tg_auth"]["temp_session"],
+                        "password": twofa_pw or None,
+                    },
+                    timeout=20.0,
+                )
+                if r.status_code == 200:
+                    st.success(f"Connected as @{r.json().get('username')}! Session saved in Postgres.")
+                    del st.session_state["tg_auth"]
+                else:
+                    st.error(f"Verification failed: {r.text}")
 
     st.divider()
     col1, col2 = st.columns(2)

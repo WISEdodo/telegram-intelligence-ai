@@ -76,4 +76,33 @@ class AppConfigSchema(BaseModel):
     telegram_sources: List[str] = Field(default_factory=list, example=["@IPAPKORN"])
     whatsapp_recipients: List[str] = Field(default_factory=list, example=["+919876543210"])
     min_importance: float = Field(default=0.0, ge=0.0, le=5.0)
-    updated_at: Optional[str] = None        
+    whatsapp_access_token: str = Field(default="")
+    whatsapp_phone_number_id: str = Field(default="")
+    whatsapp_api_version: str = Field(default="v19.0")
+    telegram_api_id: int = Field(default=0)
+    telegram_api_hash: str = Field(default="")
+    telegram_phone: str = Field(default="")
+    telegram_connected: bool = Field(default=False)
+    updated_at: Optional[str] = None
+
+
+class TelegramSendCodeRequest(BaseModel):
+    api_id: int
+    api_hash: str
+    phone: str
+
+
+class TelegramSendCodeResponse(BaseModel):
+    phone_code_hash: str
+    temp_session: str
+    message: str
+
+
+class TelegramVerifyCodeRequest(BaseModel):
+    api_id: int
+    api_hash: str
+    phone: str
+    code: str
+    phone_code_hash: str
+    temp_session: str
+    password: Optional[str] = None

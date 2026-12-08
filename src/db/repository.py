@@ -349,15 +349,18 @@ class DigestRepo:
 
 # ── ConfigRepo ────────────────────────────────────────────────────────────────
 
-class ConfigRepo:       
-    """Stores and retrieves dynamic channel & WhatsApp settings (row id=1)."""
+class ConfigRepo:
+    """Stores and retrieves dynamic channel, WhatsApp, and Telegram settings (row id=1)."""
 
     def __init__(self, conn: Conn) -> None:
         self.conn = conn
 
     def get(self) -> Optional[dict]:
         sql = """
-            SELECT telegram_sources, whatsapp_recipients, min_importance, updated_at
+            SELECT telegram_sources, whatsapp_recipients, min_importance,
+                   whatsapp_access_token, whatsapp_phone_number_id, whatsapp_api_version,
+                   telegram_api_id, telegram_api_hash, telegram_phone, telegram_session_string,
+                   updated_at
             FROM   app_config
             WHERE  id = 1;
         """
@@ -370,7 +373,14 @@ class ConfigRepo:
             "telegram_sources": list(row[0] or []),
             "whatsapp_recipients": list(row[1] or []),
             "min_importance": float(row[2]),
-            "updated_at": str(row[3]),
+            "whatsapp_access_token": row[3] or "",
+            "whatsapp_phone_number_id": row[4] or "",
+            "whatsapp_api_version": row[5] or "v19.0",
+            "telegram_api_id": int(row[6] or 0),
+            "telegram_api_hash": row[7] or "",
+            "telegram_phone": row[8] or "",
+            "telegram_session_string": row[9] or "",
+            "updated_at": str(row[10]),
         }
 
     def save(
@@ -378,23 +388,47 @@ class ConfigRepo:
         telegram_sources: list[str],
         whatsapp_recipients: list[str],
         min_importance: float = 0.0,
+        whatsapp_access_token: str = "",
+        whatsapp_phone_number_id: str = "",
+        whatsapp_api_version: str = "v19.0",
+        telegram_api_id: int = 0,
+        telegram_api_hash: str = "",
+        telegram_phone: str = "",
     ) -> dict:
         sql = """
-            INSERT INTO app_config (id, telegram_sources, whatsapp_recipients, min_importance, updated_at)
-            VALUES (1, %s, %s, %s, NOW())
+            INSERT INTO app_config (
+                id, telegram_sources, whatsapp_recipients, min_importance,
+                whatsapp_access_token, whatsapp_phone_number_id, whatsapp_api_version,
+                telegram_api_id, telegram_api_hash, telegram_phone, updated_at
+            )
+            VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (id) DO UPDATE SET
-                telegram_sources    = EXCLUDED.telegram_sources,
-                whatsapp_recipients = EXCLUDED.whatsapp_recipients,
-                min_importance      = EXCLUDED.min_importance,
-                updated_at          = NOW()
-            RETURNING telegram_sources, whatsapp_recipients, min_importance, updated_at;
+                telegram_sources         = EXCLUDED.telegram_sources,
+                whatsapp_recipients      = EXCLUDED.whatsapp_recipients,
+                min_importance           = EXCLUDED.min_importance,
+                whatsapp_access_token    = EXCLUDED.whatsapp_access_token,
+                whatsapp_phone_number_id = EXCLUDED.whatsapp_phone_number_id,
+                whatsapp_api_version     = EXCLUDED.whatsapp_api_version,
+                telegram_api_id          = EXCLUDED.telegram_api_id,
+                telegram_api_hash        = EXCLUDED.telegram_api_hash,
+                telegram_phone           = EXCLUDED.telegram_phone,
+                updated_at               = NOW();
         """
         with self.conn.cursor() as cur:
-            cur.execute(sql, (telegram_sources, whatsapp_recipients, min_importance))
-            row = cur.fetchone()
-        return {
-            "telegram_sources": list(row[0] or []),
-            "whatsapp_recipients": list(row[1] or []),
-            "min_importance": float(row[2]),
-            "updated_at": str(row[3]),
-        }
+            cur.execute(sql, (
+                telegram_sources, whatsapp_recipients, min_importance,
+                whatsapp_access_token, whatsapp_phone_number_id, whatsapp_api_version,
+                telegram_api_id, telegram_api_hash, telegram_phone,
+            ))
+        return self.get()  # type: ignore[return-value]
+
+    def save_telegram_session(self, session_string: str) -> None:
+        sql = """
+            INSERT INTO app_config (id, telegram_session_string, updated_at)
+            VALUES (1, %s, NOW())
+            ON CONFLICT (id) DO UPDATE SET
+                telegram_session_string = EXCLUDED.telegram_session_string,
+                updated_at              = NOW();
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (session_string,))
