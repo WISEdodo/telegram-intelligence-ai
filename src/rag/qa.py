@@ -1,19 +1,19 @@
 """
 src/rag/qa.py
 -------------
-Day 17: Retrieval-Augmented Generation (RAG) Question-Answering Engine.
+Day 17: 100% Local Retrieval-Augmented Generation (RAG) Question-Answering Engine.
 Retrieves relevant messages from Qdrant, augments the prompt, and generates
-factually grounded answers with source citations.
+factually grounded answers locally using Qwen2.5-1.5B-Instruct (no external API keys).
 """
 
-import os
 from typing import Dict, Any, List, Optional
-from dotenv import load_dotenv
-from openai import OpenAI
+
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
 from src.rag.vector_store import TelegramVectorStore
 
-load_dotenv()
+LOCAL_RAG_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
 
 SYSTEM_RAG_PROMPT = """You are a factual intelligence assistant analyzing Telegram channel updates.
 Answer the user's question using ONLY the provided Telegram context below.
@@ -26,22 +26,36 @@ Strict Grounding Rules:
 4. Never make up names, release dates, or numbers.
 """
 
+
 class TelegramRAG:
 
     def __init__(
         self,
         vector_store: Optional[TelegramVectorStore] = None,
-        model_name: str = "qwen/qwen3.8-27b",
+        model_name: str = LOCAL_RAG_MODEL_ID,
+        device: str = "cuda" if torch.cuda.is_available() else "cpu",
     ):
         self.vector_store = vector_store or TelegramVectorStore()
         self.model_name = model_name
+        self.device = device
 
-        # Uses Groq's high-speed OpenAI-compatible API configured in your .env
-        api_key = os.getenv("GROQ_API_KEY") or os.getenv("OPENAI_API_KEY")
-        self.client = OpenAI(
-            base_url="https://api.groq.com/openai/v1",
-            api_key=api_key,
+        bnb_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_compute_dtype=torch.bfloat16,
         )
+
+        self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
+        if self.tokenizer.pad_token is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+
+        self.model = AutoModelForCausalLM.from_pretrained(
+            self.model_name,
+            quantization_config=bnb_config if self.device == "cuda" else None,
+            dtype=torch.bfloat16 if self.device == "cuda" else torch.float32,
+            device_map="auto" if self.device == "cuda" else None,
+        )
+        self.model.eval()
 
     def _build_context_block(self, hits: List[Dict[str, Any]]) -> str:
         """Formats retrieved Qdrant points into a numbered source list for the LLM."""
@@ -66,58 +80,10 @@ class TelegramRAG:
         query: str,
         top_k: int = 4,
         min_importance: Optional[float] = None,
+        min_similarity: float = 0.35,
     ) -> Dict[str, Any]:
         """
-        Executes the full RAG pipeline:
-        1. Retrieve top_k matches from Qdrant
-        2. Construct grounded prompt
-        3. Generate response with citations
-        """
-        # 1. RETRIEVE
-        hits = self.vector_store.search(
-            query=query,
-            limit=top_k,
-            min_importance=min_importance,
-        )
-
-        context_text = self._build_context_block(hits)
-
-        # 2. AUGMENT
-        user_prompt = f"""Context from Telegram:
----------------------
-{context_text}
----------------------
-
-Question: {query}
-
-Answer:"""
-
-        # 3. GENERATE
-        response = self.client.chat.completions.create(
-            model=self.model_name,
-            messages=[
-                {"role": "system", "content": SYSTEM_RAG_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.1,  # low temperature for maximum factual consistency
-        )
-
-        answer_text = response.choices[0].message.content.strip()
-
-        return {
-            "query": query,
-            "answer": answer_text,
-            "sources": hits,
-        }
-    def answer(
-        self,
-        query: str,
-        top_k: int = 4,
-        min_importance: Optional[float] = None,
-        min_similarity: float = 0.35,          # ← 1. Add threshold parameter
-    ) -> Dict[str, Any]:
-        """
-        Executes the RAG pipeline with similarity threshold filtering.
+        Executes the 100% local RAG pipeline with similarity threshold filtering.
         """
         # 1. RETRIEVE from Qdrant
         raw_hits = self.vector_store.search(
@@ -129,8 +95,7 @@ Answer:"""
         # 2. FILTER by minimum similarity threshold
         hits = [h for h in raw_hits if h["score"] >= min_similarity]
 
-        # ⚡ FAST PATH: If nothing meets the threshold, short-circuit!
-        # Saves 100% of LLM token costs when there are no relevant sources.
+        # Fast-path short-circuit if nothing meets the threshold
         if not hits:
             return {
                 "query": query,
@@ -149,17 +114,28 @@ Question: {query}
 
 Answer:"""
 
-        # 4. GENERATE
-        response = self.client.chat.completions.create(
-            model=self.model_name,
-            messages=[
-                {"role": "system", "content": SYSTEM_RAG_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.1,
+        messages = [
+            {"role": "system", "content": SYSTEM_RAG_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ]
+        prompt = self.tokenizer.apply_chat_template(
+            messages,
+            tokenize=False,
+            add_generation_prompt=True,
         )
+        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
 
-        answer_text = response.choices[0].message.content.strip()
+        # 4. GENERATE locally
+        with torch.no_grad():
+            outputs = self.model.generate(
+                **inputs,
+                max_new_tokens=250,
+                do_sample=False,
+                pad_token_id=self.tokenizer.eos_token_id,
+            )
+
+        generated_ids = outputs[0][inputs.input_ids.shape[1]:]
+        answer_text = self.tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
 
         return {
             "query": query,

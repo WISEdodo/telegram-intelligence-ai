@@ -31,8 +31,9 @@ def run_intelligence_pipeline(self, source: str = None, batch_size: int = 50):
     source = source or os.getenv("TELEGRAM_SOURCE", "@IPAPKORN")
     logger.info(f"Starting background pipeline for {source} (Task ID: {self.request.id})")
 
-    # 1. Update task state
-    self.update_state(state="PROCESSING", meta={"progress": "Loading models..."})
+    # 1. Update task state (only when invoked as an async Celery task)
+    if self.request.id:
+        self.update_state(state="PROCESSING", meta={"progress": "Loading models..."})
 
     model = TelegramIntelModel()
     vector_store = TelegramVectorStore()
@@ -53,10 +54,11 @@ def run_intelligence_pipeline(self, source: str = None, batch_size: int = 50):
             text = (raw_msg.text or "").strip()
 
             # Progress update for clients polling status
-            self.update_state(
-                state="PROCESSING",
-                meta={"current": idx, "total": total, "msg_id": raw_msg.message_id},
-            )
+            if self.request.id:
+                self.update_state(
+                    state="PROCESSING",
+                    meta={"current": idx, "total": total, "msg_id": raw_msg.message_id},
+                )
 
             # Drain short/media messages cleanly
             if len(text) < 15:
