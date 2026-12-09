@@ -4,6 +4,8 @@ src/rag/vector_store.py
 Day 16: Qdrant Vector Store interface for semantic search over Telegram intel.
 """
 
+import os
+
 from typing import List, Dict, Any, Optional
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qmodels
@@ -16,7 +18,7 @@ VECTOR_DIMENSION = 384
 
 class TelegramVectorStore:
 
-    def __init__(self, host: str = "localhost", port: int = 6333):
+    def __init__(self, host: str = os.getenv("QDRANT_HOST", "localhost"), port: int = 6333):
         # 1. Connect to Qdrant and load the SentenceTransformer
         self.client = QdrantClient(host=host, port=port)
         self.encoder = SentenceTransformer(EMBEDDING_MODEL_NAME)
