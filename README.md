@@ -114,6 +114,9 @@ telegram-intelligence-ai/
 │   ├── jobs/               # Celery async worker & background tasks
 │   └── utils/              # Config, logging, metrics
 │
+├── dashboard/
+│   └── app.py              # Streamlit configuration, RAG Q&A, Search & Digest UI
+│
 ├── scripts/
 │   ├── export_dataset.py
 │   ├── run_eval.py
@@ -142,94 +145,68 @@ telegram-intelligence-ai/
 
 | Requirement | Version |
 |-------------|---------|
-| Python | 3.11+ |
+| Python | 3.11+ (managed with `uv`) |
 | Docker & Docker Compose | Latest |
-| NVIDIA GPU (for training) | 16–24 GB VRAM recommended |
-| Telegram API credentials | `api_id` + `api_hash` |
-| WhatsApp Business number | Cloud API token |
+| NVIDIA GPU (for local training/inference) | 4 GB+ VRAM (tested on RTX 2050 4GB) |
+| Telegram API credentials | `api_id` + `api_hash` (configurable in UI or `.env`) |
+| WhatsApp Business Cloud API | Access Token + Phone Number ID (configurable in UI or `.env`) |
 
-### 1. Clone & Configure
+### Option A: One-Command Docker Deployment (Recommended)
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/telegram-intelligence-ai.git
 cd telegram-intelligence-ai
 cp .env.example .env
-# Edit .env with your credentials
+# Edit .env with your Postgres / Telegram / WhatsApp defaults
+
+docker compose build
+docker compose up -d
 ```
 
-### 2. Start Infrastructure Services
+- **Streamlit UI (Configure channels, WhatsApp API, RAG & Search):** `http://localhost:8501`
+- **FastAPI ReDoc / OpenAPI Docs:** `http://localhost:8000/redoc`
+
+### Option B: Local Development (`uv`)
 
 ```bash
+# 1. Start infrastructure containers
 docker compose up -d postgres redis qdrant
-```
 
-### 3. Install Python Dependencies
+# 2. Apply database migrations
+uv run python -m src.db.migrations
 
-```bash
-pip install -e ".[dev]"
-```
-
-### 4. Run Telegram Ingestion
-
-```bash
-python -m src.ingestion.sync --source @your_channel --days 30
-```
-
-### 5. Fine-Tune the Model
-
-```bash
-python -m src.training.train_sft --config configs/training.yaml
-```
-
-### 6. Start the API
-
-```bash
-uvicorn src.api.main:app --reload
-```
-
-### 7. Launch Dashboard
-
-```bash
-streamlit run dashboard/app.py
-```
-
-### 8. One-command local demo
-
-```bash
-docker compose up
+# 3. Run FastAPI, Celery Worker, Celery Beat, and Streamlit (in separate terminals)
+uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
+uv run celery -A src.jobs.celery_app worker --loglevel=info --pool=solo
+uv run celery -A src.jobs.celery_app beat --loglevel=info
+uv run streamlit run dashboard/app.py --server.headless true
 ```
 
 ---
 
-## 🧠 Model Details
+## 🧠 Model & RAG Details
 
 | Setting | Value |
 |---------|-------|
-| Base Model | Qwen2.5-3B-Instruct (or Llama-3.2-3B) |
-| Fine-tuning Method | QLoRA (4-bit) |
-| LoRA Rank | 16 |
-| LoRA Alpha | 32 |
-| Target Modules | `q_proj, v_proj, k_proj, o_proj` |
-| Training Epochs | 2–3 |
-| Optimizer | AdamW + cosine LR |
-| Dataset Size | 400–600 labeled examples |
-| Task | Instruction-tuned summarization + importance scoring |
-
-See `docs/training.md` for full training details.
+| Base Model | `Qwen/Qwen2.5-1.5B-Instruct` |
+| Fine-tuning Method | QLoRA (4-bit NF4, `bfloat16`) |
+| LoRA Config | `r=16`, `alpha=32`, target modules: `q_proj`, `v_proj` |
+| Dataset Split | 85 train / 7 val / 8 held-out test |
+| Guardrails | Negative Constraint Steering + `TokenOverlapGuardrail` |
+| Embeddings & Vector DB | `all-MiniLM-L6-v2` (384-dim) + Qdrant (`Cosine`) |
+| Local RAG Q&A | 100% local `Qwen/Qwen2.5-1.5B-Instruct` with `0.35` min similarity threshold |
 
 ---
 
-## 📊 Evaluation Results
+## 📊 Evaluation Results (Held-Out Test Set, `n=8`)
 
-> Results will be populated after training. See `docs/evaluation.md` and `data/evaluation/`.
-
-| Metric | Base Model | Fine-Tuned |
-|--------|-----------|------------|
-| ROUGE-1 | TBD | TBD |
-| ROUGE-L | TBD | TBD |
-| BERTScore | TBD | TBD |
-| Embedding Similarity | TBD | TBD |
-| Avg Latency (ms) | TBD | TBD |
+| Metric | Base Model (Zero-Shot) | Fine-Tuned (LoRA) | Delta |
+|--------|------------------------|-------------------|-------|
+| ROUGE-1 F1 | 0.2363 | **0.5198** | **+0.2835** |
+| ROUGE-2 F1 | 0.1060 | **0.2558** | **+0.1498** |
+| ROUGE-L F1 | 0.1812 | **0.4416** | **+0.2603** |
+| BERTScore F1 | 0.8590 | **0.9369** | **+0.0779** |
+| Importance MAE | 0.8750 | 1.0000 | +0.1250 |
 
 ---
 
@@ -237,13 +214,19 @@ See `docs/training.md` for full training details.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/api/v1/ingest` | Trigger Telegram message ingestion |
-| `POST` | `/api/v1/summarize` | Summarize a batch of messages |
-| `GET` | `/api/v1/search?q=...` | Semantic search over indexed messages |
-| `GET` | `/api/v1/digest` | Generate and retrieve latest digest |
-| `GET` | `/api/v1/health` | Service health check |
+| `GET` | `/health` | Postgres & Qdrant health check |
+| `POST` | `/api/search` | Semantic vector search over Qdrant |
+| `POST` | `/api/ask` | 100% local RAG Q&A with source citations |
+| `GET` | `/api/messages/recent` | Top-scored intelligence records from Postgres |
+| `POST` | `/api/jobs/sync` | Queue Telegram sync + LoRA + Qdrant indexing via Celery |
+| `GET` | `/api/jobs/{task_id}` | Poll Celery background task status |
+| `POST` | `/api/digest/send` | Queue digest compilation + WhatsApp delivery |
+| `GET` | `/api/digest/latest` | Retrieve latest compiled digest |
+| `GET` / `PUT` | `/api/config` | Read or update dynamic Telegram/WhatsApp config |
+| `POST` | `/api/telegram/send-code` | Send Telegram OTP login code from UI |
+| `POST` | `/api/telegram/verify-code` | Verify OTP & persist Telethon `StringSession` in Postgres |
 
-Full API docs: `http://localhost:8000/docs` (Swagger UI)
+Full API docs: `http://localhost:8000/redoc` (and `/docs`)
 
 ---
 
@@ -278,5 +261,5 @@ MIT License — see LICENSE for details.
 
 Built as a portfolio project demonstrating real LLM fine-tuning, RAG, and end-to-end MLOps.
 
-> **Resume bullet (update with real numbers after Day 29):**
-> *Developed an AI-powered intelligence system using QLoRA fine-tuning, semantic search, RAG, and automated summarization to transform authorized Telegram messages into personalized WhatsApp digests. Measured +X ROUGE-1 improvement over the base model on held-out evaluation data.*
+> **Resume bullet:**
+> *Built an end-to-end Telegram Intelligence AI system using 4-bit QLoRA fine-tuning (`Qwen2.5-1.5B-Instruct`), Qdrant RAG, Celery/Redis background automation, FastAPI, Streamlit, and WhatsApp Cloud API delivery — achieving **+0.2835 ROUGE-1 F1** (`0.5198`) and **0.9369 BERTScore F1** over the zero-shot base model on held-out evaluation data.*
