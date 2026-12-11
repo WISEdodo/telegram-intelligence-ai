@@ -1,4 +1,4 @@
-# 🤖 Telegram Intelligence AI
+#  Telegram Intelligence AI
 
 > **Fine-Tuned LLM-Based Telegram Intelligence and WhatsApp Digest System**
 
@@ -7,7 +7,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-green?logo=fastapi)](https://fastapi.tiangolo.com)
 [![Hugging Face](https://img.shields.io/badge/HuggingFace-Transformers-yellow?logo=huggingface)](https://huggingface.co)
 [![Docker](https://img.shields.io/badge/Docker-Compose-blue?logo=docker)](https://docker.com)
-[![License](https://img.shields.io/badge/License-MIT-purple)](LICENSE)
+
 
 ---
 
