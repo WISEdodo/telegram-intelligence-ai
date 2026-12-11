@@ -227,39 +227,3 @@ uv run streamlit run dashboard/app.py --server.headless true
 | `POST` | `/api/telegram/verify-code` | Verify OTP & persist Telethon `StringSession` in Postgres |
 
 Full API docs: `http://localhost:8000/redoc` (and `/docs`)
-
----
-
-## 📅 30-Day Implementation Plan
-
-See `docs/implementation_plan.md` for the full day-by-day breakdown.
-
-**Summary:**
-- **Week 1 (Days 1–7):** Foundation, ingestion, dataset labeling
-- **Week 2 (Days 8–14):** QLoRA fine-tuning + evaluation
-- **Week 3 (Days 15–21):** Core pipeline + FastAPI backend
-- **Week 4 (Days 22–30):** Delivery, dashboard, Docker, docs
-
----
-
-## ⚖️ Compliance & Ethics
-
-- Only authorized Telegram sources (your own account or channels with consent) are processed.
-- No private user data is collected without explicit permission.
-- WhatsApp messages are sent only to opted-in recipients.
-- See `docs/compliance.md` for the full compliance checklist.
-
----
-
-## 📄 License
-
-MIT License — see LICENSE for details.
-
----
-
-## 👤 Author
-
-Built as a portfolio project demonstrating real LLM fine-tuning, RAG, and end-to-end MLOps.
-
-> **Resume bullet:**
-> *Built an end-to-end Telegram Intelligence AI system using 4-bit QLoRA fine-tuning (`Qwen2.5-1.5B-Instruct`), Qdrant RAG, Celery/Redis background automation, FastAPI, Streamlit, and WhatsApp Cloud API delivery — achieving **+0.2835 ROUGE-1 F1** (`0.5198`) and **0.9369 BERTScore F1** over the zero-shot base model on held-out evaluation data.*
